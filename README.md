@@ -24,8 +24,14 @@
   <a href="#troubleshooting">Troubleshooting</a>
 </h4>
 
+<h4 align="center">Capture text on the fly. Seriously.</h4>
 <p align="center">
-<img src="assets/demo.gif" width="90%" />
+  <img src="assets/minigame.gif" width="450" alt="oshot capturing a SHA256 hash and OCRing it in a typing minigame">
+</p>
+
+<h5 align="center">Everything in one take: OCR, QR/barcode scanning and annotations.</h5>
+<p align="center">
+  <img src="assets/demo.gif" width="90%" alt="oshot demo: OCR, QR/barcode scanning and annotations">
 </p>
 
 ## Table of contents
