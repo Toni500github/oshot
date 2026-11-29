@@ -817,19 +817,21 @@ void ScreenshotTool::DrawAnnotationToolbar()
         if (selected)
             ImGui::PopStyleColor();
 
-        const char* name = tool_name(tool);
-        switch (tool)
+        if (ImGui::BeginItemTooltip())
         {
-            case ToolType::SaveImage: ImGui::SetItemTooltip("%s (%s+S)", name, SHORTCUT_MOD); break;
-            case ToolType::CopyImage:
-                ImGui::SetItemTooltip(
-                    "%s (%s+%sC)", name, SHORTCUT_MOD, g_config->File.ctrl_c_copy_img ? "" : "SHIFT+");
-                break;
-            default:
-                if (is_tool)
-                    ImGui::SetItemTooltip("%s\n%s", name, _("Right-click for its color and size"));
-                else
-                    ImGui::SetItemTooltip("%s", name);
+            Keybindings keybind = Keybindings::kNone;
+            if (is_tool)
+                keybind = toe<Keybindings>(idx(Keybindings::Arrow) + idx(tool) - idx(ToolType::Arrow));
+            else if (tool == ToolType::SaveImage)
+                keybind = Keybindings::SaveImage;
+            else if (tool == ToolType::CopyImage)
+                keybind = Keybindings::CopyImage;
+
+            const hotkey::hotkey_t& hk = m_keybindings[idx(keybind)];
+            ImGui::Text("%s%s", tool_name(tool), hk.empty() ? "" : fmt::format(" ({})", hotkey::to_string(hk)).c_str());
+            if (is_tool)
+                ImGui::TextUnformatted(_("Right-click for its color and size"));
+            ImGui::EndTooltip();
         }
 
         if (is_tool)
@@ -925,6 +927,8 @@ void ScreenshotTool::DrawAnnotationToolbar()
 
 void ScreenshotTool::DrawMenuItems()
 {
+    const auto shortcut = [&](Keybindings k) { return hotkey::to_string(m_keybindings[idx(k)]); };
+
     if (ImGui::BeginMenuBar())
     {
         if (ImGui::BeginMenu(_("File")))
@@ -945,11 +949,10 @@ void ScreenshotTool::DrawMenuItems()
 
             ImGui::Separator();
 
-            if (ImGui::MenuItem(_("Save Image"), SHORTCUT_MOD "+S"))
+            if (ImGui::MenuItem(_("Save Image"), shortcut(Keybindings::SaveImage).c_str()))
                 RequestComplete(SavingOp::File);
 
-            if (ImGui::MenuItem(_("Copy Image"),
-                                g_config->File.ctrl_c_copy_img ? SHORTCUT_MOD "+C" : SHORTCUT_MOD "+SHIFT+C"))
+            if (ImGui::MenuItem(_("Copy Image"), shortcut(Keybindings::CopyImage).c_str()))
                 RequestComplete(SavingOp::Clipboard);
 
             ImGui::Separator();
@@ -962,8 +965,10 @@ void ScreenshotTool::DrawMenuItems()
 
         if (ImGui::BeginMenu(_("Edit")))
         {
-            ImGui::MenuItem(_("View Handles"), SHORTCUT_MOD "+G", &g_config->Runtime.enable_handles);
-            ImGui::MenuItem(_("Allow Text Editing"), SHORTCUT_MOD "+E", &g_config->File.allow_out_edit);
+            ImGui::MenuItem(
+                _("View Handles"), shortcut(Keybindings::ShowHandles).c_str(), &g_config->Runtime.enable_handles);
+            ImGui::MenuItem(
+                _("Allow Text Editing"), shortcut(Keybindings::EditText).c_str(), &g_config->File.allow_out_edit);
 
             ImGui::Separator();
             if (ImGui::MenuItem(_("Preferences...")))

@@ -43,6 +43,7 @@
 #include "util/color.hpp"
 #include "util/dialogs.hpp"
 #include "util/image.hpp"
+#include "util/keybinds.hpp"
 #include "util/paths.hpp"
 #include "util/result.hpp"
 #include "util/strings.hpp"
@@ -140,7 +141,6 @@ void Config::LoadConfigFile(const std::string& filename)
     File.old_toolbar_pos     = GetValue<bool>("default.legacy-toolbar-pos", false);
     File.pref_conf_to_env    = GetValue<bool>("default.config-over-env", false);
     File.render_anns         = GetValue<bool>("default.annotations-in-text-tools", true);
-    File.ctrl_c_copy_img     = GetValue<bool>("default.ctrl-c-copy-img", true);
     File.allow_out_edit      = GetValue<bool>("default.allow-text-edit", false);
     File.hotkey              = GetValue<std::string>("default.hotkey", File.hotkey);
     File.language            = GetValue<std::string>("default.language", "auto");
@@ -189,6 +189,36 @@ void Config::LoadConfigFile(const std::string& filename)
     File.image_out_size_fmt = GetValue<std::string>("default.image-out-size-ind", "auto");
     if (std::ranges::find(prefixes, File.image_out_size_fmt) == prefixes.end())
         File.image_out_size_fmt = "auto";
+
+    File.keybinds.clear();
+    if (const toml::table* binds = m_tbl.at_path("keybinds").as_table())
+    {
+        for (const auto& [k, v] : *binds)
+        {
+            const std::string               name(k.str());
+            const toml::value<std::string>* str = v.as_string();
+            if (!str)
+            {
+                spdlog::warn("Config {}: [keybinds] {} isn't a string", filename, name);
+                continue;
+            }
+
+            const auto def_it = std::ranges::find_if(KEYBIND_DEFS, [&](const auto& d) {
+                const auto& [known, _] = d;
+                return known == name;
+            });
+            if (def_it == KEYBIND_DEFS.end())
+            {
+                spdlog::warn("Config {}: [keybinds] unknown shortcut '{}'", filename, name);
+                continue;
+            }
+
+            // Only what differs from the default stays in the map
+            const auto& [_, def] = *def_it;
+            if (str->get() != def)
+                File.keybinds[name] = str->get();
+        }
+    }
 }
 
 std::string Config::GetThemeFilePath() const
@@ -406,8 +436,6 @@ void Config::GenerateConfig(const std::string& filename, const bool force)
             File.render_anns,
             File.old_toolbar_pos,
             File.aa_icons,
-            File.ctrl_c_copy_img,
-            EscapeString(File.hotkey),
             EscapeString(File.language),
             to_array(File.fonts),
             File.builtin_font,
@@ -415,7 +443,15 @@ void Config::GenerateConfig(const std::string& filename, const bool force)
             EscapeString(File.image_out_type.first),
             EscapeString(File.image_out_fmt),
             EscapeString(File.image_out_size_fmt),
-            EscapeString(File.theme_file_path));
+            EscapeString(File.theme_file_path),
+            EscapeString(File.hotkey));
+
+    for (size_t i = 1; i < idx(Keybindings::COUNT); ++i)
+    {
+        const auto& [name, def] = KEYBIND_DEFS[i];
+        const auto it           = File.keybinds.find(std::string(name));
+        f.print("{} = \"{}\"\n", name, EscapeString(it != File.keybinds.end() ? it->second : std::string(def)));
+    }
 }
 
 void Config::GenerateTheme(const std::string& filename, const bool force)

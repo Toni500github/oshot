@@ -69,6 +69,13 @@ Result<hotkey_t> parse(std::string_view str);
 std::string to_string(const hotkey_t& hk);
 
 /**
+ * Convert a hotkey to its canonical ImGuiKeyChord. The opposite of parse()
+ * @param hk The hotkey
+ * @return e.g. ImGuiKey_Ctrl|ImGuiKey_S, or ImGuiKey_None for an empty hotkey
+ **/
+ImGuiKeyChord to_imkey(const hotkey_t& hk);
+
+/**
  * Check whether a key can be the non-modifier part of a hotkey on this platform
  * @param key The key
  **/

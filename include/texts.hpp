@@ -247,18 +247,6 @@ legacy-toolbar-pos = {}
 # false uses the pixel-perfect ones instead. Changes apply from the next capture.
 antialiased-icons = {}
 
-# Copy image shortcut to use.
-# true: CTRL+C
-# false: CTRL+SHIFT+C
-ctrl-c-copy-img = {}
-
-# System-wide shortcut that starts a capture, e.g. "Alt+Shift+S" or "Cmd+Shift+2".
-# Modifiers: Ctrl, Shift, Alt (Option), Win/Cmd/Super. Keys: A-Z, 0-9, F1-F12,
-# Space, PrintScreen, Insert, Delete, Home, End, PageUp, PageDown, Pause, Tab.
-# Registered by the tray instance on Windows and macOS. Set to "" to disable.
-# On Linux, bind `oshot --gui` in your window manager/desktop settings instead.
-hotkey = "{}"
-
 # Language of the interface, as a code like "it", "ru" or "pt_BR".
 # "auto" follows the system language, and English is used when there's no translation for it.
 # Translations can also be added or tested by putting a <code>.po file in the locale/
@@ -303,6 +291,14 @@ image-out-size-ind = "{}"
 
 # Path to a theme file. Absolute or relative to this config's directory.
 theme-file = "{}"
+
+# System-wide shortcut that starts a capture, e.g. "Alt+Shift+S" or "Cmd+Shift+2".
+# Modifiers: Ctrl, Shift, Alt (Option), Win/Cmd/Super. Keys: A-Z, 0-9, F1-F12,
+# Space, PrintScreen, Insert, Delete, Home, End, PageUp, PageDown, Pause, Tab.
+# Registered by the tray instance on Windows and macOS. Set to "" to disable.
+# On Linux, bind `oshot --gui` in your window manager/desktop settings instead.
+[keybinds]
+hotkey = "{}"
 )#";
 
 inline constexpr std::string_view AUTOTHEME = (R"([theme]

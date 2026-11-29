@@ -454,13 +454,21 @@ bool ScreenshotTool::HandleAnnotationSelectionInput()
 
 void ScreenshotTool::HandleShortcutsInput()
 {
-    if (ImGui::Shortcut(ImGuiKey_E | ImGuiMod_Ctrl, ImGuiInputFlags_RouteGlobal))
+    if (m_flags.Has(CaptureFlag::RecordingKey))
+        return;
+
+    auto apply_shortcut = [&](Keybindings keybind) {
+        return !m_keybindings[idx(keybind)].empty() &&
+               ImGui::Shortcut(hotkey::to_imkey(m_keybindings[idx(keybind)]), ImGuiInputFlags_RouteGlobal);
+    };
+
+    if (apply_shortcut(Keybindings::EditText))
     {
         g_config->File.allow_out_edit = !g_config->File.allow_out_edit;
         ImGui::ClearActiveID();
     }
 
-    if (ImGui::Shortcut(ImGuiKey_A | ImGuiMod_Ctrl, ImGuiInputFlags_RouteGlobal))
+    if (apply_shortcut(Keybindings::SelectWholeImage))
     {
         m_main_sel.selection.start = m_image_rect.Min;
         m_main_sel.selection.end   = m_image_rect.Max;
@@ -469,23 +477,32 @@ void ScreenshotTool::HandleShortcutsInput()
     }
 
     // Not while a text is typed, whose edit holds an index into m_annotations
-    if (ImGui::Shortcut(ImGuiKey_Z | ImGuiMod_Ctrl, ImGuiInputFlags_RouteGlobal) && !m_annotations.empty() &&
+    if (apply_shortcut(Keybindings::Undo) && !m_annotations.empty() &&
         !m_current_actions.Has(CurrentAction::IsTextPlacing))
     {
         DeselectAnnotation();
         m_annotations.pop_back();
     }
 
-    if (ImGui::Shortcut(ImGuiKey_G | ImGuiMod_Ctrl, ImGuiInputFlags_RouteGlobal))
+    if (apply_shortcut(Keybindings::ShowHandles))
         g_config->Runtime.enable_handles = !g_config->Runtime.enable_handles;
 
-    if (ImGui::Shortcut(ImGuiKey_S | ImGuiMod_Ctrl, ImGuiInputFlags_RouteGlobal))
+    if (apply_shortcut(Keybindings::SaveImage))
         RequestComplete(SavingOp::File);
 
-    if (ImGui::Shortcut(ImGuiKey_C | ImGuiMod_Ctrl | (g_config->File.ctrl_c_copy_img ? 0 : ImGuiMod_Shift),
-                        ImGuiInputFlags_RouteGlobal) &&
-        !ui_blocks_selection())
+    if (apply_shortcut(Keybindings::CopyImage) && !ui_blocks_selection())
         RequestComplete(SavingOp::Clipboard);
+
+    constexpr size_t ann_count = idx(Keybindings::Pencil) - idx(Keybindings::Arrow) + 1;
+    if (!ui_blocks_selection() && !m_current_actions.Has(CurrentAction::IsTextPlacing))
+    {
+        for (size_t i = 0; i < ann_count; ++i)
+        {
+            const auto tool = toe<ToolType>(idx(ToolType::Arrow) + i);
+            if (apply_shortcut(toe<Keybindings>(idx(Keybindings::Arrow) + i)))
+                m_current_tool = m_current_tool == tool ? ToolType::kNone : tool;
+        }
+    }
 }
 
 void ScreenshotTool::HandleSelectionInput(selection_info_t& sel)

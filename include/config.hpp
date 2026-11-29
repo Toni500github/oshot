@@ -111,6 +111,9 @@ public:
         // image-out-ext as written in the config, and parsed
         std::pair<std::string, ImageExt> image_out_type = { "png", ImageExt::PNG };
 
+        // [keybinds] table: The ScreenshotTool will resolve to the hotkey_t
+        std::unordered_map<std::string, std::string> keybinds;
+
         // ocr-folders: the folders whose OCR languages the text tools list
         std::vector<std::string> ocr_folders     = { get_default_ocr_path() };
         std::string              ocr_get_repo    = "tesseract-ocr/tessdata";
@@ -121,7 +124,6 @@ public:
         bool                     show_text_tools = true;
         bool                     aa_icons        = true;  // antialiased-icons, else the pixel-perfect ones
         bool                     enable_vsync    = true;
-        bool                     ctrl_c_copy_img = true;
         std::vector<std::string> fonts;
 
         bool operator==(const config_file_t&) const = default;
@@ -142,7 +144,7 @@ public:
         // Tesseract page segmentation mode to force, 0 to pick one from the image
         int preferred_psm = 0;
 
-        // Draw the selection's resize handles, toggled with Ctrl+G
+        // Draw the selection's resize handles
         bool enable_handles = true;
 
         std::string source_file;

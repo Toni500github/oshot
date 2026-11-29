@@ -48,6 +48,7 @@
 #include <utility>
 #include <vector>
 
+#include "hotkey.hpp"
 #include "i18n.hpp"
 #include "imgui/imgui.h"
 #include "imgui/imgui_internal.h"
@@ -56,6 +57,7 @@
 #include "util.hpp"
 #include "util/color.hpp"
 #include "util/image.hpp"
+#include "util/keybinds.hpp"
 #include "util/result.hpp"
 
 #ifndef DISABLE_PLUGINS
@@ -90,6 +92,19 @@ enum class ToolType : std::uint8_t
     Logo,  // not actually a tooltype
     COUNT
 };
+
+// The annotation tools and their keybindings are in the same order
+#define OSHOT_ASSERT_TOOL_KEY(n) \
+    static_assert(idx(Keybindings::n) - idx(Keybindings::Arrow) == idx(ToolType::n) - idx(ToolType::Arrow))
+OSHOT_ASSERT_TOOL_KEY(Line);
+OSHOT_ASSERT_TOOL_KEY(Rectangle);
+OSHOT_ASSERT_TOOL_KEY(RectangleFilled);
+OSHOT_ASSERT_TOOL_KEY(Circle);
+OSHOT_ASSERT_TOOL_KEY(CircleFilled);
+OSHOT_ASSERT_TOOL_KEY(CounterBubble);
+OSHOT_ASSERT_TOOL_KEY(Text);
+OSHOT_ASSERT_TOOL_KEY(Pencil);
+#undef OSHOT_ASSERT_TOOL_KEY
 
 // The overlay's selection state machine
 enum class ToolState : std::uint8_t
@@ -141,6 +156,7 @@ enum class PrefTab : std::int8_t
 {
     kNone    = -1,
     Defaults = 0,
+    Shortcuts,
 #ifndef DISABLE_PLUGINS
     Plugins,
 #endif
@@ -200,6 +216,7 @@ enum class CaptureFlag : std::uint8_t
     FinalImageRequested,  // set by RequestFinalImage(), until OnCleanFrame()
     ImageCopied,          // the overlay closed after copying the image
     ExtractModified,      // the user modified the extracted text (OCR)
+    RecordingKey,         // the shortcut recorder is waiting for keys, which must not trigger their actions
 
     // The text tools show the text from before the plugins' transformers
     ShowOcrOriginal,
@@ -789,6 +806,8 @@ private:
     // ------------------------------
     // Input
     // ------------------------------
+    std::array<hotkey::hotkey_t, idx(Keybindings::COUNT)> m_keybindings;
+
     // Returns true when the click only deselected an annotation, so the main selection ignores it this frame
     bool HandleAnnotationSelectionInput();
 
@@ -830,6 +849,8 @@ private:
 
     // Lists the models in the OCR path, if it changed since the last scan
     void RefreshOcrModels();
+
+    void RefreshKeybindings();
 
     // The handles of a selection, with their positions. A Line/Arrow annotation only has its endpoints
     [[nodiscard]] std::vector<std::pair<HandleHovered, ImVec2>> GetSelectionHandles(const selection_info_t& sel) const;

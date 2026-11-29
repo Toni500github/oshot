@@ -40,7 +40,6 @@
 #include <tuple>
 #include <unordered_map>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "config.hpp"
@@ -118,32 +117,32 @@ void reload_theme_if_changed()
 // Windows
 // ------------------------------
 
-#if OSHOT_HAS_GLOBAL_HOTKEY
-// Button that records the next key combination into `hotkey_str`
-static void draw_hotkey_recorder(std::string& hotkey_str, bool window_just_opened)
+// The recorder waiting for keys, 0 if none. Only one at a time
+static ImGuiID s_recording_id = 0;
+
+// Button that records the next key combination into `str`, and one to clear it.
+// `id` must be unique in the current ID scope. Returns true if a key was refused for lacking a modifier
+static bool draw_key_recorder(const char* id, std::string& str, bool allow_bare)
 {
-    static bool recording = false;
-    if (window_just_opened)
-        recording = false;
+    const ImGuiIO& io        = ImGui::GetIO();
+    const ImGuiID  rec_id    = ImGui::GetID(id);
+    bool           recording = s_recording_id == rec_id;
 
-    const ImGuiIO& io = ImGui::GetIO();
-
-    ImGui::TextUnformatted(_("Global capture hotkey"));
-    ImGui::SameLine();
-    ui::HelpMarker(
-        _("System-wide shortcut that starts a capture while oshot is running in the tray.\n"
-          "Click the button, then press the key combination. Click it again to cancel."));
-
-    const std::string& label = recording ? _("Press keys...") : (hotkey_str.empty() ? _("Not set") : hotkey_str);
-    if (ImGui::Button(fmt::format("{}##config_hotkey", label).c_str(), ImVec2(ImGui::GetFontSize() * 12, 0)))
-        recording = !recording;
-
-    ImGui::SameLine();
-    ImGui::BeginDisabled(hotkey_str.empty());
-    if (ImGui::Button(_("Clear##config_hotkey_clear")))
+    const std::string& label = recording ? _("Press keys...") : (str.empty() ? _("Not set") : str);
+    if (ImGui::Button(fmt::format("{}##{}", label, id).c_str(), ImVec2(ImGui::GetFontSize() * 12, 0)))
     {
-        hotkey_str.clear();
+        recording      = !recording;
+        s_recording_id = recording ? rec_id : 0;
+    }
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(str.empty());
+    if (ImGui::Button(fmt::format("{}##{}_clear", _("Clear"), id).c_str()))
+    {
+        str.clear();
         recording = false;
+        if (s_recording_id == rec_id)
+            s_recording_id = 0;
     }
     ImGui::EndDisabled();
 
@@ -168,38 +167,31 @@ static void draw_hotkey_recorder(std::string& hotkey_str, bool window_just_opene
             if (io.KeyAlt)
                 hk.mods |= hotkey::Mod::Alt;
 
-            // A bare letter/digit/etc. would swallow normal typing system-wide
-            const bool standalone_ok = (key >= ImGuiKey_F1 && key <= ImGuiKey_F12) || key == ImGuiKey_PrintScreen ||
-                                       key == ImGuiKey_Pause || key == ImGuiKey_Insert;
+            // A bare letter/digit/etc. system-wide would swallow normal typing
+            const bool standalone_ok = allow_bare || (key >= ImGuiKey_F1 && key <= ImGuiKey_F12) ||
+                                       key == ImGuiKey_PrintScreen || key == ImGuiKey_Pause || key == ImGuiKey_Insert;
             if (hk.mods == hotkey::Mod::kNone && !standalone_ok)
             {
                 missing_mod = true;
                 continue;
             }
 
-            hotkey_str = hotkey::to_string(hk);
-            recording  = false;
+            str            = hotkey::to_string(hk);
+            s_recording_id = 0;
             break;
         }
     }
 
-    if (missing_mod)
-        ImGui::TextDisabled(_("Hold Ctrl, Shift, Alt or %s too"), OSHOT_MACOS ? "Cmd" : "Win");
-    else if (!hotkey::status().empty())
-        ImGui::TextDisabled("%s", hotkey::status().c_str());
-    else
-        ImGui::TextDisabled("%s", _("Applied by the tray instance (oshot --tray, or started at sign-in)"));
+    return missing_mod;
 }
-#endif
 
 // A font file loaded on its own for the preview in Preferences. Only the last one asked for
 // stays in the atlas, since a CJK collection takes about 20 MB
-struct font_preview_t
+static struct font_preview_t
 {
     fs::path path;            // the file last asked for, loaded or not
     ImFont*  font = nullptr;  // nullptr if ImGui couldn't load it
-};
-static font_preview_t font_preview;
+} font_preview;
 
 static void release_preview_font()
 {
@@ -893,17 +885,20 @@ static void draw_preference_edit_config(const std::vector<ocr_language_t>& langu
         _("Draw the toolbar icons with smooth edges. Disable it for pixel-perfect icons.\n"
           "Applies from the next capture."));
 
-    ImGui::Checkbox((i18n::tr_fmt("Use {}+C to copy image", SHORTCUT_MOD) + "##config_ctrl_c_copy_img").c_str(),
-                    &g_config->File.ctrl_c_copy_img);
-    ImGui::SameLine();
-    ui::HelpMarker(i18n::tr_fmt("Shortcut to use when copying the image selection.\n"
-                                "If disabled, the shortcut will be {}+SHIFT+C.",
-                                SHORTCUT_MOD)
-                       .c_str());
-
 #if OSHOT_HAS_GLOBAL_HOTKEY
     ImGui::Spacing();
-    draw_hotkey_recorder(g_config->File.hotkey, window_just_opened);
+    ImGui::TextUnformatted(_("Global capture hotkey"));
+    ImGui::SameLine();
+    ui::HelpMarker(
+        _("System-wide shortcut that starts a capture while oshot is running in the tray.\n"
+          "Click the button, then press the key combination. Click it again to cancel."));
+
+    if (draw_key_recorder("config_hotkey", hotkey_str, false))
+        ImGui::TextDisabled(_("Hold Ctrl, Shift, Alt or %s too"), OSHOT_MACOS ? "Cmd" : "Win");
+    else if (!hotkey::status().empty())
+        ImGui::TextDisabled("%s", hotkey::status().c_str());
+    else
+        ImGui::TextDisabled("%s", _("Applied by the tray instance (oshot --tray, or started at sign-in)"));
 #endif
 
     // --- Image filename output format section ---
@@ -1068,6 +1063,90 @@ static void draw_preference_edit_config(const std::vector<ocr_language_t>& langu
     }
 
     draw_preference_fonts(window_just_opened);
+}
+
+static void draw_preference_shortcuts()
+{
+    // Translated when drawn, in the order of Keybindings
+    static constexpr auto labels = std::to_array({ "",
+                                                   N_("Save Image"),
+                                                   N_("Copy Image"),
+                                                   N_("Allow Text Editing"),
+                                                   N_("Select whole image"),
+                                                   N_("View Handles"),
+                                                   N_("Undo"),
+                                                   N_("Arrow"),
+                                                   N_("Line"),
+                                                   N_("Rectangle"),
+                                                   N_("Filled rectangle"),
+                                                   N_("Circle"),
+                                                   N_("Filled circle"),
+                                                   N_("Counter"),
+                                                   N_("Text"),
+                                                   N_("Pencil") });
+    static_assert(labels.size() == idx(Keybindings::COUNT));
+
+    auto& binds = g_config->File.keybinds;
+
+    // Parsed every frame, so a clash shows as soon as a key is recorded
+    std::array<std::string, idx(Keybindings::COUNT)>      values;
+    std::array<hotkey::hotkey_t, idx(Keybindings::COUNT)> hks;
+    for (size_t i = 1; i < idx(Keybindings::COUNT); ++i)
+    {
+        const auto& [name, def] = KEYBIND_DEFS[i];
+        const auto it           = binds.find(std::string(name));
+        values[i]               = it != binds.end() ? it->second : std::string(def);
+        if (const auto res = hotkey::parse(values[i]); res.ok())
+            hks[i] = res.get();
+    }
+
+    ImGui::TextDisabled("%s", _("Click a button, then press the new combination. Changes apply when saved."));
+
+    const float label_width = ImGui::GetFontSize() * 14.0f;
+    for (size_t i = 1; i < idx(Keybindings::COUNT); ++i)
+    {
+        if (i == 1 || i == idx(Keybindings::Arrow))
+            ImGui::SeparatorText(i == 1 ? _("General") : _("Annotation tools"));
+
+        const auto& [name, def] = KEYBIND_DEFS[i];
+
+        ImGui::PushID(int(i));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(i18n::tr(labels[i]));
+        ImGui::SameLine(label_width);
+
+        std::string value = values[i];
+        draw_key_recorder("rec", value, true);
+
+        ImGui::SameLine();
+        ImGui::BeginDisabled(value == def);
+        if (ImGui::Button(_("Reset")))
+            value = def;
+        ImGui::EndDisabled();
+
+        if (!hks[i].empty())
+        {
+            for (size_t j = 1; j < idx(Keybindings::COUNT); ++j)
+            {
+                if (j == i || hks[j] != hks[i])
+                    continue;
+                ImGui::SameLine();
+                ImGui::TextDisabled("(!)");
+                ImGui::SetItemTooltip("%s", i18n::tr_fmt("Also used by: {}", i18n::tr(labels[j])).c_str());
+                break;
+            }
+        }
+        ImGui::PopID();
+
+        // Only what differs from the default stays in the map
+        if (value != values[i])
+        {
+            if (value == def)
+                binds.erase(std::string(name));
+            else
+                binds[std::string(name)] = value;
+        }
+    }
 }
 
 #ifndef DISABLE_PLUGINS
@@ -1609,9 +1688,9 @@ void ScreenshotTool::DrawPreferencesWindow()
 {
     // Translated when drawn
 #ifndef DISABLE_PLUGINS
-    static constexpr auto items = std::to_array({ N_("Defaults"), N_("Plugins"), N_("Theme") });
+    static constexpr auto items = std::to_array({ N_("Defaults"), N_("Shortcuts"), N_("Plugins"), N_("Theme") });
 #else
-    static constexpr auto items = std::to_array({ N_("Defaults"), N_("Theme") });
+    static constexpr auto items = std::to_array({ N_("Defaults"), N_("Shortcuts"), N_("Theme") });
 #endif
 
     static bool    armed              = false;
@@ -1628,12 +1707,17 @@ void ScreenshotTool::DrawPreferencesWindow()
 
     if (!m_show_window.Has(SubWindow::Preferences))
     {
-        s_prefs_open = false;
+        s_prefs_open   = false;
+        s_recording_id = 0;
+        m_flags.Clear(CaptureFlag::RecordingKey);
         release_preview_font();
         return;
     }
 
     s_prefs_open = true;
+
+    // Taken before the tabs draw, so the key that ends a recording doesn't also run its action
+    m_flags.Set(CaptureFlag::RecordingKey, s_recording_id != 0);
 
     auto save_current_tab = [&]() {
         const bool theme_edited = s_theme_snapshot != g_config->theme_overrides;
@@ -1763,7 +1847,10 @@ void ScreenshotTool::DrawPreferencesWindow()
         ImGui::BeginChild("##left_panel", ImVec2(tabs_width, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_ResizeX);
         for (size_t i = 0; i < items.size(); i++)
             if (ImGui::Selectable(i18n::tr(items[i]), selected_tab == toe<PrefTab>(i)))
-                selected_tab = toe<PrefTab>(i);
+            {
+                selected_tab   = toe<PrefTab>(i);
+                s_recording_id = 0;
+            }
         ImGui::EndChild();
 
         ImGui::SameLine();
@@ -1772,8 +1859,9 @@ void ScreenshotTool::DrawPreferencesWindow()
         ImGui::BeginChild("##right_panel", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()));
         switch (selected_tab)
         {
-            case PrefTab::kNone:    break;
-            case PrefTab::Defaults: draw_preference_edit_config(m_ocr_languages, window_just_opened); break;
+            case PrefTab::kNone:     break;
+            case PrefTab::Defaults:  draw_preference_edit_config(m_ocr_languages, window_just_opened); break;
+            case PrefTab::Shortcuts: draw_preference_shortcuts(); break;
 #ifndef DISABLE_PLUGINS
             case PrefTab::Plugins: draw_preference_plugin(plugin_dirty, transformers, plugin_busy); break;
 #endif

@@ -314,6 +314,24 @@ std::string to_string(const hotkey_t& hk)
     return out + key_name(hk.key);
 }
 
+ImGuiKeyChord to_imkey(const hotkey_t& hk)
+{
+    ImGuiKeyChord out = ImGuiKey_None;
+    if (hk.empty())
+        return out;
+
+    if (hk.mods & Mod::Ctrl)
+        out |= ImGuiMod_Ctrl;
+    if (hk.mods & Mod::Alt)
+        out |= ImGuiMod_Alt;
+    if (hk.mods & Mod::Shift)
+        out |= ImGuiMod_Shift;
+    if (hk.mods & Mod::Super)
+        out |= ImGuiMod_Super;
+
+    return out |= hk.key;
+}
+
 bool is_supported_key(ImGuiKey key)
 {
 #if OSHOT_MACOS

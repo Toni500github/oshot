@@ -42,11 +42,11 @@
 #include <string_view>
 #include <thread>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "cache.hpp"
 #include "config.hpp"
+#include "hotkey.hpp"
 #include "i18n.hpp"
 #include "imgui/imgui.h"
 #include "imgui/imgui_internal.h"
@@ -1094,6 +1094,7 @@ void ScreenshotTool::SyncRuntimeFromConfig()
     m_inputs.ocr_language = use_last ? last : g_config->File.ocr_language;
     m_inputs.ocr_path     = use_last ? g_cache->GetValue<std::string>(CacheEntry::OcrLanguageFolder, "", true) : "";
     RefreshOcrModels();
+    RefreshKeybindings();
     if (use_last && m_inputs.ocr_path.empty())
     {
         m_inputs.ocr_language = g_config->File.ocr_language;
@@ -1154,6 +1155,24 @@ void ScreenshotTool::RefreshOcrModels()
         ectx.Set(OcrError::InvalidModel);
     else
         ectx.Clear(OcrError::InvalidModel);
+}
+
+void ScreenshotTool::RefreshKeybindings()
+{
+    const auto get = [](const std::string_view name, const std::string_view def = "") {
+        const auto& map = g_config->File.keybinds;
+        if (const auto it = map.find(name.data()); it != map.end())
+        {
+            if (const auto res = hotkey::parse(it->second); res.ok())
+                return res.get();
+            else
+                spdlog::warn("Failed to parse shortcut: {}", res.error_v());
+        }
+        return hotkey::parse(def).get();
+    };
+
+    for (size_t i = 1; i < KEYBIND_DEFS.size(); ++i)
+        m_keybindings[i] = get(KEYBIND_DEFS[i].name.data(), KEYBIND_DEFS[i].def.data());
 }
 
 std::vector<std::pair<HandleHovered, ImVec2>> ScreenshotTool::GetSelectionHandles(const selection_info_t& sel) const
