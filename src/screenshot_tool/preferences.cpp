@@ -893,7 +893,7 @@ static void draw_preference_edit_config(const std::vector<ocr_language_t>& langu
         _("System-wide shortcut that starts a capture while oshot is running in the tray.\n"
           "Click the button, then press the key combination. Click it again to cancel."));
 
-    if (draw_key_recorder("config_hotkey", hotkey_str, false))
+    if (draw_key_recorder("config_hotkey", g_config->File.hotkey, false))
         ImGui::TextDisabled(_("Hold Ctrl, Shift, Alt or %s too"), OSHOT_MACOS ? "Cmd" : "Win");
     else if (!hotkey::status().empty())
         ImGui::TextDisabled("%s", hotkey::status().c_str());
