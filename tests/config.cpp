@@ -11,12 +11,13 @@
 #include "common.hpp"
 #include "platform.hpp"
 #include "theme.hpp"
+#include "util.hpp"
 #include "util/image.hpp"
+#include "util/keybinds.hpp"
 #include "util/paths.hpp"
 #include "util/strings.hpp"
 
-// What LoadConfigFile() makes of what GenerateConfig() wrote. The extension gets
-// uppercased, and a relative theme file ends up under the config folder
+// What LoadConfigFile() makes of what GenerateConfig() wrote: the extension gets uppercased
 static Config::config_file_t as_loaded(Config::config_file_t file)
 {
     file.image_out_type.first = str_toupper(file.image_out_type.first);
@@ -45,8 +46,8 @@ static void check_same(const Config::config_file_t& got, const Config::config_fi
     CHECK(got.render_anns == want.render_anns);
     CHECK(got.old_toolbar_pos == want.old_toolbar_pos);
     CHECK(got.aa_icons == want.aa_icons);
-    CHECK(got.ctrl_c_copy_img == want.ctrl_c_copy_img);
     CHECK(got.hotkey == want.hotkey);
+    CHECK(got.keybinds == want.keybinds);
     CHECK(got.language == want.language);
     CHECK(got.fonts == want.fonts);
     CHECK(got.builtin_font == want.builtin_font);
@@ -99,7 +100,6 @@ TEST_CASE("Config: the generated config loads back the same", "[config]")
         f.render_anns         = !f.render_anns;
         f.old_toolbar_pos     = !f.old_toolbar_pos;
         f.aa_icons            = !f.aa_icons;
-        f.ctrl_c_copy_img     = !f.ctrl_c_copy_img;
         f.hotkey              = "Ctrl+Alt+P";
         f.language            = "pt_BR";
         f.fonts               = { "Noto Sans", R"(A "quoted" \ font)" };
@@ -109,6 +109,12 @@ TEST_CASE("Config: the generated config loads back the same", "[config]")
         f.image_out_fmt       = "shot_{:%F}";
         f.image_out_size_fmt  = "MiB";
         f.theme_file_path     = "mytheme.toml";
+        // None at its default, so each one stays in the map
+        for (size_t i = 1; i < idx(Keybindings::COUNT); ++i)
+        {
+            const auto& [name, def]       = KEYBIND_DEFS[i];
+            f.keybinds[std::string(name)] = "Ctrl+Alt+F12";
+        }
         written.GenerateConfig(file.string(), true);
 
         Config loaded(file, dir);
@@ -197,6 +203,29 @@ config-over-env = true
         CHECK(loaded.File.ocr_folders == std::vector<std::string>{ "/a", "/b" });
         CHECK(loaded.File.ocr_language == "jpn");
     }
+}
+
+TEST_CASE("Config: [keybinds] keeps only what differs from the default", "[config]")
+{
+    const fs::path dir  = test_temp_dir() / "config-keybinds";
+    const fs::path file = dir / "config.toml";
+    fs::remove_all(dir);
+
+    const auto& [same, same_def]       = KEYBIND_DEFS[1];
+    const auto& [changed, changed_def] = KEYBIND_DEFS[2];
+    const auto& [not_str, not_str_def] = KEYBIND_DEFS[3];
+
+    std::string content = "[default]\nctrl-c-copy-img = false\n[keybinds]\n";
+    content += std::string(same) + " = \"" + std::string(same_def) + "\"\n";
+    content += std::string(changed) + " = \"Ctrl+Alt+F12\"\n";
+    content += std::string(not_str) + " = 5\n";
+    content += "not-a-shortcut = \"F1\"\n";
+    write_file(file, content);
+
+    Config loaded(file, dir);
+    loaded.LoadConfigFile(file.string());
+    CHECK(loaded.File.keybinds.size() == 1);
+    CHECK(loaded.File.keybinds.at(std::string(changed)) == "Ctrl+Alt+F12");
 }
 
 TEST_CASE("Config: GetOcrFolders() lists each folder once", "[config]")
