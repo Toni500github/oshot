@@ -142,11 +142,12 @@ void Config::LoadConfigFile(const std::string& filename)
     File.pref_conf_to_env    = GetValue<bool>("default.config-over-env", false);
     File.render_anns         = GetValue<bool>("default.annotations-in-text-tools", true);
     File.allow_out_edit      = GetValue<bool>("default.allow-text-edit", false);
-    File.hotkey              = GetValue<std::string>("default.hotkey", File.hotkey);
     File.language            = GetValue<std::string>("default.language", "auto");
     File.fonts               = GetValueArrayStr("default.fonts", {});
     File.builtin_font        = GetValue<bool>("default.builtin-font", false);
     File.font_size           = GetValue<int>("default.font-size", 0);
+
+    File.hotkey = GetValue<std::string>("keybinds.hotkey", GetValue<std::string>("default.hotkey", File.hotkey));
 
     // ocr-path and ocr-model: their names until 0.5.0, when ocr-path held one folder
     if (const std::string& folder = GetValue<std::string>("default.ocr-folders", ""); !folder.empty())
@@ -202,6 +203,9 @@ void Config::LoadConfigFile(const std::string& filename)
                 spdlog::warn("Config {}: [keybinds] {} isn't a string", filename, name);
                 continue;
             }
+
+            if (name == "hotkey")  // File.hotkey
+                continue;
 
             const auto def_it = std::ranges::find_if(KEYBIND_DEFS, [&](const auto& d) {
                 const auto& [known, _] = d;
